@@ -1,0 +1,39 @@
+== [1/7] Prepare workspace and mount donor images ==
+== [2/7] Copy system, system_ext, product, and fold my_* into system/my_* (preserving xattrs) ==
+== [3/7] Trim heavy non-essential removable bloatware to fit venus super (8.5 GiB) ==
+== [4/7] Patch waitForService boot blockers ==
+patched classes.dex: engineer 0x4ef2e0
+wrote /tmp/eng.jar
+patched 4 waitForService -> checkService sites (0x3c5234, 0x3d0344, 0x3fd2b8, 0x42ae88); md5 d14eef8cde4bd40f73d57947ce9f645b; wrote /tmp/sf.new
+Patched /root/cos17-build/tree/system_ext/lib64/libupdateprof.qti.so: 2 sites (0x48f0, 0x4f90) -> mov x0,#0; md5=0d0dd8f6bd9ff1f8c44416b8c673ea47
+Patched /root/cos17-build/tree/system_ext/lib64/libtrigger-handler.so: 2 sites (0x3b0c, 0x3fc8) -> mov x0,#0; md5=5f77601775a3eef46ae9ca23ce8889f1
+== [5/7] Patch build.prop identity, display/cutout, and first-boot ADB key ==
+== [6/7] Verify SELinux xattrs and run Android 17 secilc policy compile check ==
+  system xattr check (total missing): 12090 0
+  system_ext xattr check (total missing): 3998 0
+  product xattr check (total missing): 307 0
+linker: Warning: failed to find generated linker configuration from "/linkerconfig/ld.config.txt"
+WARNING: linker: Warning: failed to find generated linker configuration from "/linkerconfig/ld.config.txt"
+  secilc -c 31 OK: 1948500 bytes
+linker: Warning: failed to find generated linker configuration from "/linkerconfig/ld.config.txt"
+WARNING: linker: Warning: failed to find generated linker configuration from "/linkerconfig/ld.config.txt"
+  secilc -c 32 OK: 1948500 bytes
+linker: Warning: failed to find generated linker configuration from "/linkerconfig/ld.config.txt"
+WARNING: linker: Warning: failed to find generated linker configuration from "/linkerconfig/ld.config.txt"
+  secilc -c 33 OK: 1954908 bytes
+== [7/7] Build EROFS partition images (-zlz4hc -C65536 -T0) ==
+  Building system.img ...
+-rw-r--r-- 1 root root 5.4G Dec 26 01:00 /work/out/v1/system.img
+  Building system_ext.img ...
+-rw-r--r-- 1 root root 838M Dec 26 01:01 /work/out/v1/system_ext.img
+  Building product.img ...
+-rw-r--r-- 1 root root 140M Dec 26 01:01 /work/out/v1/product.img
+=== SUPER SIZE BUDGET ===
+  system.img     :   5436.2 MiB
+  system_ext.img :    837.2 MiB
+  product.img    :    139.6 MiB
+  vendor.img     :   1510.5 MiB (base ext4)
+  odm.img        :      1.8 MiB (base ext4)
+  TOTAL          :   7925.4 MiB / 8704.0 MiB (headroom: 778.6 MiB)
+BUILD V1 SUCCESS!
+BUILD_EXIT=0
