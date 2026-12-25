@@ -80,3 +80,37 @@ fastboot reboot
 ## 免责声明
 
 仅用于学习交流。刷机有风险，解锁/刷入第三方 ROM 可能丢失数据或导致设备不可用，请自行承担。
+
+## v1.1 修复版（2026-12-26）
+
+v1.0 首次启动后发现问题：桌面壁纸黑屏、设置二级页面卡顿、相机打不开。
+v1.1 补上了上游 README 要求但 v1.0 遗漏的手动步骤：
+
+1. **vendor HAL 补丁**（`patch_venus_vendor_hals.py`）
+   - `vendor.qti.hardware.display.composer-service`：跳过 ColorOS 的 `0x040e0000`（SET_LAYER_GENERIC_METADATA）命令、clamp plane alpha → 修复黑屏/卡顿/掉帧
+   - `audio.primary.venus.so`：ultrasound 参数函数短路 → 修复音频崩溃
+2. **SoundTrigger 补丁**（`patch_soundtrigger.py`）
+   - `services.jar`：SoundTrigger 只在 attach 时尝试一次 → 避免 system_server 卡死
+3. **相机**：加入 LineageOS `Aperture` + `ApertureLensLauncher` + `ApertureOverlayVenus.apk`（放 `/product`）
+4. **`/my_product` 等路径**：`/my_*` 已折进 `/system/my_*`，在 init rc 里补 `on early-init symlink`，修复音频策略 bind-mount 等路径问题
+5. **禁用 OPPO 相机**（`com.oplus.camera`，上游说会崩）
+
+## 一键刷机（v1.1）
+
+发布页 `v1.1` 含有：
+
+- `cos17_super.img.part01..05`（共 7.67 GB）
+- `boot-510.img` / `vendor_boot-erofs.img` / `dtbo.img` / `vbmeta.img`
+- `flash.bat`（一键刷机脚本，中文文件名 `一键刷机.bat`）
+- `fastboot-tools.zip`（fastboot.exe + DLL）
+
+用法：把以上文件全部放到同一个目录，解压 `fastboot-tools.zip` 到该目录，**双击 `flash.bat`**。
+脚本会自动合并 5 卷 super、刷 boot 链 + vbmeta + super、清空 data、重启。
+（也可手动：`copy /b cos17_super.img.part* cos17_super.img` 后按 README 的 fastboot 命令刷。）
+
+## 仍待修复（v1.1 未验证/未修）
+
+- WiFi 打不开（HAL 超时、无 wlan0）
+- 插卡无网络（SIM 未识别）
+- 小布助手提示"定制应用"
+- 指纹 / 人脸解锁
