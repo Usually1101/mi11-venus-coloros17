@@ -19,3 +19,18 @@ on post-fs-data
 on property:sys.boot_completed=1
     setprop service.adb.tcp.port 5555
     start adbd
+
+# /my_* folded into /system/my_*
+on early-init
+    symlink /system/my_product /my_product
+    symlink /system/my_stock /my_stock
+    symlink /system/my_region /my_region
+    symlink /system/my_heytap /my_heytap
+    symlink /system/my_bigball /my_bigball
+    symlink /system/my_carrier /my_carrier
+    symlink /system/my_engineering /my_engineering
+    symlink /system/my_manifest /my_manifest
+
+# disable crashing OPPO camera, use LineageOS Aperture
+on property:sys.boot_completed=1
+    exec_background - root root -- /system/bin/pm disable-user --user 0 com.oplus.camera
