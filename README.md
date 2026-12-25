@@ -1,0 +1,82 @@
+# Xiaomi Mi 11 (`venus`) ColorOS 17 (Android 17) Port
+
+> 小米 11（venus / M2011K2C）→ **ColorOS 17（Android 17）** 移植刷机包 + 构建记录
+>
+> 供体：**OnePlus 13 国行 ColorOS 17 `PJZ110_17.0.0.103(CN01)`**
+> 底包：**LineageOS 23.2 `venus`（2026-12-09）** 的 vendor / odm / vendor_dlkm / kernel
+
+本仓库基于 [`xhf0713/xiaomi-mi11-venus-coloros17`](https://github.com/xhf0713/xiaomi-mi11-venus-coloros17) 的工具链构建，
+并补充了本机实测的完整构建脚本、产物和刷机记录。
+
+## 实测状态（小米 11 真机，2026-12-26）
+
+| 项目 | 状态 |
+|---|---|
+| 开机 | ✅ `boot_completed=1`，Android 17，`PJZ110_17.0.0.103(CN01)` |
+| 显示 / 触摸 | ✅ |
+| 电池 / 充电 | ✅ 电量正常显示，充电正常 |
+| 相机 HAL | ✅ 13 个 camera device |
+| 音频 HAL | ✅ audioserver 正常 |
+| Wi-Fi / 4G / 蓝牙 | ✅（LineageOS venus vendor） |
+| 相机 | ✅ LineageOS Aperture 预装（原 OPPO 相机已禁用） |
+| 指纹 | ⚠️ 已知不可用（AIDL V4 已配置，但 ColorOS 走私有命令） |
+| 人脸解锁 | ⚠️ 不可用（缺 Megvii/SenseTime HAL） |
+| 小布助手 | ⚠️ 首次打开提示"定制应用"（见下） |
+
+## 刷入方法（fastboot）
+
+发布页（Releases）提供：
+
+- `cos17_super.img`（分卷压缩，**7.67 GB**）：system / system_ext / product / vendor / odm / vendor_dlkm
+- `boot-510.img`（Linux 5.4 内核，`uname` 已伪造为 5.10.30，Android 17 NetBpfLoad 要求 ≥5.10）
+- `vendor_boot-erofs.img`（fstab 已改为 EROFS）
+- `dtbo.img` / `vbmeta.img`
+
+```powershell
+fastboot set_active a
+fastboot flash boot_a        boot-510.img
+fastboot flash vendor_boot_a vendor_boot-erofs.img
+fastboot flash dtbo_a        dtbo.img
+fastboot --disable-verity --disable-verification flash vbmeta_a vbmeta.img
+fastboot erase misc
+fastboot flash super         cos17_super.img
+fastboot erase userdata
+fastboot erase metadata
+fastboot set_active a
+fastboot reboot
+```
+
+> 首次开机约 2~4 分钟。若 super 为分卷文件，用 `cat part* > cos17_super.img` 合并后刷入。
+
+## 构建流程（Linux / WSL2 Debian）
+
+1. 取 OnePlus 13 C17 全量包（`PJZ110_17.0.0.103(CN01)`，payload.bin）解出
+   `system, system_ext, product, my_product, my_stock, my_region, my_heytap, my_bigball, my_carrier, my_engineering, my_manifest`
+2. 取 LineageOS 23.2 venus 全量包解出 `vendor, odm, vendor_dlkm, boot, vendor_boot, dtbo, vbmeta`
+3. 跑上游 `build_v1.sh`（`/work` 目录结构见 `scripts/setup.sh`），得到 `system/system_ext/product.img`
+4. 本仓库补充的三步：
+   - `scripts/wsl_patch_boot.py`：把 boot 里 `init_uts_ns.name.release` 从 `5.4.302` 改成 `5.10.30`（等长替换）
+   - `scripts/wsl_patch_product.sh`：合并 venus sepolicy（`patches/`）、加入 `zz_venus_adb.rc`
+   - `patches/patch_vendor_boot_erofs.py`（上游）：vendor_boot fstab 改成 EROFS
+5. `lpmake` 组装 super（6 个分区，`--virtual-ab --sparse`，device-size 9126805504）
+6. `scripts/flash_cos17.ps1` 刷入（含序列号绑定 `29d65004`）
+
+详见 `docs/build.log` 与 `docs/STATE.md`。
+
+## 已知问题
+
+- **小布助手提示"定制应用"**
+  首次打开（或在设置向导里）会弹提示"小布助手为定制应用"。原因待查（疑似 OPPO"定制应用"校验与移植后的机型标识 `ro.product.model` 不匹配）；尚未修复。`com.heytap.speechassist` 包本身完整（13.2.0，SYSTEM）。
+- **指纹 / 人脸解锁**：与上游一致，不可用。
+- **超级分区 8.5 GB 余量较紧**（7.9 GB 使用），后续 OTA 更新会不够。
+
+## 致谢
+
+- [xhf0713/xiaomi-mi11-venus-coloros17](https://github.com/xhf0713/xiaomi-mi11-venus-coloros17) — 移植工具、补丁、sepolicy、文档
+- [Stefan-Atanasov/pipa-cos17-port](https://github.com/Stefan-Atanasov/pipa-cos17-port) — `patch_framework.sh` / `patch_sf_waits.py`
+- [LineageOS venus](https://download.lineageos.org/venus) — vendor/kernel 底包
+- 本项目构建于 2026-12-25~26
+
+## 免责声明
+
+仅用于学习交流。刷机有风险，解锁/刷入第三方 ROM 可能丢失数据或导致设备不可用，请自行承担。
