@@ -1,4 +1,4 @@
-## 刷机教程（v1.2 简短版）
+## 刷机教程
 
 效果图:
 <img width="72" height="160" alt="cam1" src="https://github.com/user-attachments/assets/a0f43724-7081-4fe9-bca1-649f364d7110" />
