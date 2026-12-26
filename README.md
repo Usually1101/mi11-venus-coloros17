@@ -117,7 +117,8 @@ v1.1 补上了上游 README 要求但 v1.0 遗漏的手动步骤：
 
 
 另外...如果觉得好用或者好玩的话... ....
-<img width="500" height="500" alt="e26009af6b2003774d8d922e5da6e211" src="https://github.com/user-attachments/assets/d5277d02-60e9-454a-8491-9e6b79cec952" />
-<img width="500" height="500" alt="5892021a61f3c4e67b37eb46c778085f" src="https://github.com/user-attachments/assets/be3d9adf-94b4-4508-8c59-e6f2a7b9699d" />
+
+<img width="1080" height="1620" alt="5892021a61f3c4e67b37eb46c778085f" src="https://github.com/user-attachments/assets/38e07348-ab79-4fb6-9f6d-db50c25432da" />
+<img width="1037" height="1037" alt="4b738f48fc3fc120a11d99f21c4c6985" src="https://github.com/user-attachments/assets/ec0870a7-80df-4456-a0fd-a83d5a65be6b" />
 
 
