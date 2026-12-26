@@ -1,9 +1,8 @@
 ## 刷机教程（v1.2 简短版）
 
-效果图:<img width="1440" height="3200" alt="cam1" src="https://github.com/user-attachments/assets/a0f43724-7081-4fe9-bca1-649f364d7110" />
-<img width="1440" height="3200" alt="c17-home2" src="https://github.com/user-attachments/assets/de6b2acf-4a27-4cac-83dd-555840d892bd" />
-<img width="1440" height="3200" alt="acct" src="https://github.com/user-attachments/assets/0914ce7b-93fa-4ff0-9b28-f8c937d7f46a" />
-<img width="1440" height="3200" alt="acc2" src="https://github.com/user-attachments/assets/dba758cf-e7a9-434a-b9b5-827b547e92e9" />
+效果图:
+<img width="1440" height="3200" alt="cam1" src="https://github.com/user-attachments/assets/a0f43724-7081-4fe9-bca1-649f364d7110" />
+
 
 
 1. 从 Releases 下载 `cos17_v1.2_flash.zip.part01` ~ `part05`
