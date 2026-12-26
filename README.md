@@ -1,3 +1,15 @@
+## 刷机教程（v1.2 简短版）
+
+1. 从 Releases 下载 `cos17_v1.2_flash.zip.part01` ~ `part05`
+2. 合并：`copy /b cos17_v1.2_flash.zip.part* cos17_v1.2_flash.zip`，解压得到 `v1.2_flash/`
+3. 手机解锁 Bootloader，关机 → 按住 **音量下 + 电源** 进 fastboot
+4. 双击 `一键刷机.bat` / `flash-ui.bat`（图形界面）或 `flash.bat`
+5. 首次开机 2~4 分钟
+
+详细见 Release 附件 `TUTORIAL.md`。
+
+---
+
 # Xiaomi Mi 11 (`venus`) ColorOS 17 (Android 17) Port
 
 > 小米 11（venus / M2011K2C）→ **ColorOS 17（Android 17）** 移植刷机包 + 构建记录
