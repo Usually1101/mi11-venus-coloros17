@@ -138,4 +138,16 @@ v1.1 补上了上游 README 要求但 v1.0 遗漏的手动步骤：
 <img width="1080" height="1620" alt="5892021a61f3c4e67b37eb46c778085f" src="https://github.com/user-attachments/assets/38e07348-ab79-4fb6-9f6d-db50c25432da" />
 <img width="1037" height="1037" alt="4b738f48fc3fc120a11d99f21c4c6985" src="https://github.com/user-attachments/assets/ec0870a7-80df-4456-a0fd-a83d5a65be6b" />
 
+## v1.3 更新（2026-12-27）
 
+- **enforcing 启动修复**：`/odm` 镜像里的目录缺少 SELinux 标签（`/odm/lib64`、`/odm/bin`、`/odm/etc/vintf`、`/odm/etc/init` → `unlabeled`），
+  导致 keymaster / vold / tee / servicemanager 等被拒 → 开机卡第一屏。已在 `odm.img` 里写入 xattr 标签（vendor_file / vendor_configs_file）。
+- **相机库路径修复**：`/my_product/lib64` 的 41 个 `.so`（`libCombineLutJni.so` 等）复制到 `/product/lib64`——
+  app 的 linker 命名空间 `product-clns-*` 只允许 product 路径（软链/复制到 `/system/lib64` 会被命名空间拒绝）。
+- **性能 HAL**：从 C17 odm 移植 `vendor.oplus.hardware.performance` 到 `/odm`；
+  C17 HAL 需要 C 符号 `CgroupGetControllerPath`，而 AOSP `libprocessgroup.so` 只导出 C++ 修饰名，
+  因此加了一个 `libprocessgroup.so` shim（导出 C 符号 + `DT_NEEDED` 指向改名的 `libprocessgroup_c17.so`）→ HAL 进程能起、服务注册成功。
+- 移除开机禁用 `com.oplus.camera` 的 init 行；新增相机 HAL 的 SELinux allow（`/persist/sensors`、`default_prop`）。
+- 刷机工具升级：Win11 风格 WPF UI、后台 Job 不卡顿、实时进度、防干扰、可选 Root（Magisk / KernelSU Next / APatch）。
+
+发布：`v1.3` release —— `cos17_v1.3_flash.zip.part01..05`（合并后解压，双击 `一键刷机.bat`）。
