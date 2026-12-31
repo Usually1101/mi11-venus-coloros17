@@ -151,3 +151,5 @@ v1.1 补上了上游 README 要求但 v1.0 遗漏的手动步骤：
 - 刷机工具升级：Win11 风格 WPF UI、后台 Job 不卡顿、实时进度、防干扰、可选 Root（Magisk / KernelSU Next / APatch）。
 
 发布：`v1.3` release —— `cos17_v1.3_flash.zip.part01..05`（合并后解压，双击 `一键刷机.bat`）。
+
+另见：[docs/MAKE-PACKAGE-NOTES.md](docs/MAKE-PACKAGE-NOTES.md) —— 做包/移植/发布经验总结
