@@ -128,6 +128,7 @@ $xaml = @'
       <Button x:Name="BtnClose" Content="关闭" Style="{StaticResource Ghost}" Width="100" Margin="12,0,0,0"/>
       <Button x:Name="BtnRootPatch" Content="刷入 Root 补丁" Style="{StaticResource Ghost}" Width="160" Margin="12,0,0,0" IsEnabled="False"/>
       <Button x:Name="BtnStop" Content="停止" Style="{StaticResource Ghost}" Width="90" Margin="12,0,0,0" IsEnabled="False"/>
+      <Button x:Name="BtnLogs" Content="查看日志" Style="{StaticResource Ghost}" Width="120" Margin="12,0,0,0"/>
     </StackPanel>
 
     <Border Grid.Row="5" Background="#1E1E1E" CornerRadius="8" Padding="10">
@@ -151,6 +152,7 @@ $ChkWipe = $win.FindName('ChkWipe')
 $CmbRoot = $win.FindName('CmbRoot')
 $BtnRootPatch = $win.FindName('BtnRootPatch')
 $BtnStop = $win.FindName('BtnStop')
+$BtnLogs = $win.FindName('BtnLogs')
 $PBar = $win.FindName('PBar')
 $PctText = $win.FindName('PctText')
 $StepText = $win.FindName('StepText')
@@ -464,6 +466,12 @@ $BtnStop.Add_Click({
     $LogBox.AppendText(('[{0}] {1}' -f (Get-Date -Format 'HH:mm:ss'), '已停止刷机') + "`r`n")
 })
 
+$BtnLogs.Add_Click({
+    $d = Join-Path $base 'logs'
+    if (-not (Test-Path $d)) { New-Item -ItemType Directory -Force -Path $d | Out-Null }
+    Start-Process explorer.exe $d
+})
+
 $timer = New-Object System.Windows.Threading.DispatcherTimer
 $timer.Interval = [TimeSpan]::FromMilliseconds(300)
 $timer.Add_Tick({
@@ -500,6 +508,18 @@ $timer.Add_Tick({
             if ($script:rootSel -and $script:rootSel -ne 'none') { $BtnRootPatch.IsEnabled = $true }
             $PctText.Text = '100%'
             [void](Detect-Device)
+            # failure prompt: open logs
+            try {
+                $pv = Get-Content $script:progFile -ErrorAction SilentlyContinue | Select-Object -First 1
+                if ($pv) {
+                    $pa = $pv -split '\|', 3
+                    if ($pa.Count -ge 3 -and $pa[2] -match '失败') {
+                        $msg = '刷机失败: ' + $pa[2] + "`r`n`r`n是否打开日志文件夹 (logs) 查看详情？"
+                        $ans = [System.Windows.MessageBox]::Show($msg, '刷机失败', [System.Windows.MessageBoxButton]::YesNo, [System.Windows.MessageBoxImage]::Error)
+                        if ($ans -eq [System.Windows.MessageBoxResult]::Yes) { Start-Process explorer.exe (Join-Path $base 'logs') }
+                    }
+                }
+            } catch {}
         }
     }
 })
