@@ -16,6 +16,10 @@ public static class PowerUtil {
 
 $base = $PSScriptRoot
 if (-not $base) { $base = (Get-Location).Path }
+if (-not (Test-Path (Join-Path $base 'images'))) {
+    $p2 = Split-Path -Parent $base
+    if ($p2 -and (Test-Path (Join-Path $p2 'images'))) { $base = $p2 }
+}
 
 $xaml = @'
 <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
@@ -106,6 +110,15 @@ $xaml = @'
     <Border Grid.Row="3" Background="White" CornerRadius="8" Padding="16" Margin="0,0,0,12">
       <StackPanel>
         <CheckBox x:Name="ChkWipe" Content="刷机后清空数据 (userdata / metadata)" FontSize="13" Foreground="#1F1F1F" IsChecked="True"/>
+        <StackPanel Orientation="Horizontal" Margin="0,12,0,0">
+          <TextBlock Text="顺便 Root:" VerticalAlignment="Center" FontSize="13" Foreground="#1F1F1F" Margin="0,0,10,0"/>
+          <ComboBox x:Name="CmbRoot" Width="200" FontSize="13">
+            <ComboBoxItem Content="不安装" IsSelected="True"/>
+            <ComboBoxItem Content="Magisk"/>
+            <ComboBoxItem Content="KernelSU Next"/>
+            <ComboBoxItem Content="APatch"/>
+          </ComboBox>
+        </StackPanel>
         <TextBlock Text="刷机时请勿拔线；脚本会自动切到 fastbootd 并用 8MB 分块刷 super（约 3~6 分钟）。" FontSize="12" Foreground="#5F5F5F" Margin="0,8,0,0" TextWrapping="Wrap"/>
       </StackPanel>
     </Border>
@@ -113,6 +126,8 @@ $xaml = @'
     <StackPanel Grid.Row="4" Orientation="Horizontal" Margin="0,0,0,12">
       <Button x:Name="BtnFlash" Content="开始刷机" Style="{StaticResource Accent}" Width="180"/>
       <Button x:Name="BtnClose" Content="关闭" Style="{StaticResource Ghost}" Width="100" Margin="12,0,0,0"/>
+      <Button x:Name="BtnRootPatch" Content="刷入 Root 补丁" Style="{StaticResource Ghost}" Width="160" Margin="12,0,0,0" IsEnabled="False"/>
+      <Button x:Name="BtnStop" Content="停止" Style="{StaticResource Ghost}" Width="90" Margin="12,0,0,0" IsEnabled="False"/>
     </StackPanel>
 
     <Border Grid.Row="5" Background="#1E1E1E" CornerRadius="8" Padding="10">
@@ -133,13 +148,16 @@ $BtnRefresh = $win.FindName('BtnRefresh')
 $BtnFlash = $win.FindName('BtnFlash')
 $BtnClose = $win.FindName('BtnClose')
 $ChkWipe = $win.FindName('ChkWipe')
+$CmbRoot = $win.FindName('CmbRoot')
+$BtnRootPatch = $win.FindName('BtnRootPatch')
+$BtnStop = $win.FindName('BtnStop')
 $PBar = $win.FindName('PBar')
 $PctText = $win.FindName('PctText')
 $StepText = $win.FindName('StepText')
 $LogBox = $win.FindName('LogBox')
 
 $script:fb = $null
-$cands = @((Join-Path $base 'fastboot.exe'), (Join-Path $base 'tools\platform-tools\fastboot.exe'))
+$cands = @((Join-Path $base 'tools\fastboot.exe'), (Join-Path $base 'fastboot.exe'), (Join-Path $base 'tools\platform-tools\fastboot.exe'))
 foreach ($c in $cands) { if (Test-Path $c) { $script:fb = $c; break } }
 if (-not $script:fb) {
     $cmd = Get-Command fastboot.exe -ErrorAction SilentlyContinue
@@ -149,8 +167,10 @@ if (-not $script:fb) {
 $script:serial = $null
 $script:running = $false
 $script:job = $null
-$script:logFile = Join-Path $base 'flash_job.log'
-$script:progFile = Join-Path $base 'flash_progress.txt'
+$logDir = Join-Path $base 'logs'
+if (-not (Test-Path $logDir)) { New-Item -ItemType Directory -Force -Path $logDir | Out-Null }
+$script:logFile = Join-Path $logDir 'flash_job.log'
+$script:progFile = Join-Path $logDir 'flash_progress.txt'
 
 function UiLog([string]$m) {
     $LogBox.AppendText(('[{0}] {1}' -f (Get-Date -Format 'HH:mm:ss'), $m) + "`r`n")
@@ -193,6 +213,9 @@ $BtnFlash.Add_Click({
         return
     }
     $wipe = $ChkWipe.IsChecked
+    $rootNames = @('none', 'magisk', 'kernelsu', 'apatch')
+    $root = $rootNames[[int]$CmbRoot.SelectedIndex]
+    if ($root -eq $null) { $root = 'none' }
     $ans = [System.Windows.MessageBox]::Show(
         "将刷入 ColorOS 17 到设备 $serial。`n`n" + $(if ($wipe) { '⚠ 会清空全部数据 (userdata/metadata)' } else { '保留数据' }) + "`n`n确定继续?",
         '确认刷机', [System.Windows.MessageBoxButton]::OKCancel, [System.Windows.MessageBoxImage]::Warning)
@@ -209,28 +232,57 @@ $BtnFlash.Add_Click({
     $BtnFlash.IsEnabled = $false
     $BtnRefresh.IsEnabled = $false
     $script:running = $true
+    if ($BtnStop) { $BtnStop.IsEnabled = $true }
     $win.Topmost = $true
     [void][PowerUtil]::SetThreadExecutionState(0x80000001)   # prevent sleep while flashing
 
     $jobScript = {
-        param($base, $serial, $wipe, $logFile, $progFile)
+        param($base, $serial, $wipe, $root, $logFile, $progFile)
         function JLog($m) { Add-Content $logFile ("[" + (Get-Date -Format 'HH:mm:ss') + "] " + $m) -Encoding UTF8 }
         function JProg($step, $pct, $text) { Set-Content $progFile ("$step|$pct|$text") -Encoding UTF8 }
-        $fb = Join-Path $base 'fastboot.exe'
+        $fb = Join-Path $base 'tools\fastboot.exe'
+        if (-not (Test-Path $fb)) { $fb = Join-Path $base 'fastboot.exe' }
         if (-not (Test-Path $fb)) { $fb = 'fastboot' }
+        $img = Join-Path $base 'images'
+        $logDir2 = Split-Path $logFile -Parent
+        function FBT([string[]]$a, [int]$timeoutSec = 30) {
+            try {
+                $psi = New-Object System.Diagnostics.ProcessStartInfo
+                $psi.FileName = $fb
+                $psi.Arguments = (($a | ForEach-Object { if ($_ -match '\s') { '"' + ($_ -replace '"','') + '"' } else { $_ } }) -join ' ')
+                $psi.UseShellExecute = $false
+                $psi.RedirectStandardOutput = $true
+                $psi.RedirectStandardError = $true
+                $psi.CreateNoWindow = $true
+                $pr = [System.Diagnostics.Process]::Start($psi)
+                $ot = $pr.StandardOutput.ReadToEndAsync()
+                $et = $pr.StandardError.ReadToEndAsync()
+                if (-not $pr.WaitForExit($timeoutSec * 1000)) { try { $pr.Kill() } catch {}; return @('TIMEOUT') }
+                $txt = ($ot.Result + "`n" + $et.Result)
+                return @(($txt -split "`r?`n") | Where-Object { $_ -match '\S' })
+            } catch { return @('ERR ' + $_.Exception.Message) }
+        }
         try {
             JLog '检查模式 ...'
-            $u = (& $fb -s $serial getvar is-userspace 2>&1) -join ' '
+            $u = ((FBT @('-s', $serial, 'getvar', 'is-userspace') 20) -join ' ')
+            JLog ('is-userspace -> ' + $u)
             if ($u -notmatch 'is-userspace: yes') {
                 JLog '切换到 fastbootd ...'
-                & $fb -s $serial reboot fastboot 2>&1 | Out-Null
+                $rb = (FBT @('-s', $serial, 'reboot', 'fastboot') 30) -join ' '
+                JLog ('reboot fastboot -> ' + $rb)
+                $okd = $false
                 for ($i = 0; $i -lt 40; $i++) {
                     Start-Sleep -Seconds 3
-                    $u = (& $fb -s $serial getvar is-userspace 2>&1) -join ' '
-                    if ($u -match 'is-userspace: yes') { break }
+                    $u = ((FBT @('-s', $serial, 'getvar', 'is-userspace') 15) -join ' ')
+                    if ($u -match 'is-userspace: yes') { $okd = $true; break }
+                    if (($i % 3) -eq 0) {
+                        JLog ('等待 fastbootd ... ' + $i + '/40  (' + $u + ')')
+                        JProg 1 ([int](2 + $i / 8)) '等待进入 fastbootd ...'
+                    }
                 }
+                if (-not $okd) { $u = '' }
             }
-            if ($u -notmatch 'is-userspace: yes') { JLog 'ERROR: 进不了 fastbootd'; JProg 0 0 '失败: 进不了 fastbootd'; exit 1 }
+            if ($u -notmatch 'is-userspace: yes') { JLog 'ERROR: 进不了 fastbootd（确认手机在 fastboot 兔子界面；可重插 USB / 重启后再试）'; JProg 0 0 '失败: 进不了 fastbootd'; exit 1 }
             JProg 1 5 '进入 fastbootd'
             JLog 'fastbootd OK'
 
@@ -238,16 +290,16 @@ $BtnFlash.Add_Click({
             JLog '刷入 boot / vendor_boot / dtbo ...'
             foreach ($p in @(@('boot', 'boot-510.img'), @('vendor_boot', 'vendor_boot-erofs.img'), @('dtbo', 'dtbo.img'))) {
                 JLog ("flash " + $p[0])
-                & $fb -s $serial flash $p[0] (Join-Path $base $p[1]) 2>&1 | ForEach-Object { if ("$_" -match '\S') { JLog "$_" } }
+                & $fb -s $serial flash $p[0] (Join-Path $img $p[1]) 2>&1 | ForEach-Object { if ("$_" -match '\S') { JLog "$_" } }
             }
             JLog '刷入 vbmeta (disable verity/verification) ...'
-            & $fb -s $serial --disable-verity --disable-verification flash vbmeta (Join-Path $base 'vbmeta.img') 2>&1 | ForEach-Object { if ("$_" -match '\S') { JLog "$_" } }
+            & $fb -s $serial --disable-verity --disable-verification flash vbmeta (Join-Path $img 'vbmeta.img') 2>&1 | ForEach-Object { if ("$_" -match '\S') { JLog "$_" } }
             & $fb -s $serial erase misc 2>&1 | Out-Null
             JProg 3 12 '启动链完成'
 
-            $super = Join-Path $base 'cos17_super.img'
+            $super = Join-Path $img 'cos17_super.img'
             if (-not (Test-Path $super)) {
-                $parts = @(Get-ChildItem (Join-Path $base 'cos17_super.img.part*') -ErrorAction SilentlyContinue | Sort-Object Name)
+                $parts = @(Get-ChildItem (Join-Path $img 'cos17_super.img.part*') -ErrorAction SilentlyContinue | Sort-Object Name)
                 if ($parts.Count -eq 0) { JLog 'ERROR: 找不到 cos17_super.img'; JProg 0 0 '失败: 缺少 super'; exit 1 }
                 JLog ('合并 super 分卷 (' + $parts.Count + ') ...')
                 $o = [System.IO.File]::Open($super, 'Create')
@@ -276,14 +328,140 @@ $BtnFlash.Add_Click({
             & $fb -s $serial reboot 2>&1 | Out-Null
             JLog '=== 刷机完成! 首次开机约 2-4 分钟 ==='
             JProg 8 100 '完成 - 等待开机'
+
+            if ($root -ne 'none') {
+                JLog ('准备 Root (' + $root + ') ...')
+                $adb = Join-Path $base 'tools\adb.exe'
+                if (-not (Test-Path $adb)) { JLog 'NOTE: tools\adb.exe 不存在，跳过 Root 准备' }
+                else {
+                    $ok = $false
+                    for ($i = 0; $i -lt 120; $i++) {
+                        Start-Sleep -Seconds 5
+                        $st = (& $adb -s $serial get-state 2>&1) -join ' '
+                        if ($st -match 'device') {
+                            $bc = (& $adb -s $serial shell getprop sys.boot_completed 2>&1) -join ''
+                            if ($bc -match '1') { $ok = $true; break }
+                        }
+                    }
+                    if ($ok) {
+                        JLog '开机完成，准备 Root 管理器 ...'
+                        $api = switch ($root) {
+                            'magisk'   { 'https://api.github.com/repos/topjohnwu/Magisk/releases/latest' }
+                            'kernelsu' { 'https://api.github.com/repos/KernelSU-Next/KernelSU-Next/releases/latest' }
+                            'apatch'   { 'https://api.github.com/repos/bmax121/APatch/releases/latest' }
+                        }
+                        $assetUrl = $null; $assetName = $null
+                        try {
+                            $rel = Invoke-RestMethod -Uri $api -Headers @{ 'User-Agent' = 'flash-ui' } -TimeoutSec 60
+                            $a = $rel.assets | Where-Object { $_.name -like '*.apk' } | Select-Object -First 1
+                            if ($a) { $assetUrl = $a.browser_download_url; $assetName = $a.name }
+                        } catch { JLog ('获取管理器 release 失败: ' + $_.Exception.Message) }
+                        if ($assetUrl) {
+                            $rdir = Join-Path $base 'tools\root'
+                            if (-not (Test-Path $rdir)) { New-Item -ItemType Directory -Force -Path $rdir | Out-Null }
+                            $apk = Join-Path $rdir $assetName
+                            if (-not (Test-Path $apk)) {
+                                JLog ('下载 ' + $assetName)
+                                try { Invoke-WebRequest -Uri $assetUrl -OutFile $apk -UseBasicParsing -TimeoutSec 600 } catch { JLog ('下载失败: ' + $_.Exception.Message) }
+                            }
+                            if (Test-Path $apk) {
+                                JLog '安装管理器 APK ...'
+                                & $adb -s $serial install -r $apk 2>&1 | ForEach-Object { JLog "$_" }
+                            }
+                        }
+                        & $adb -s $serial push (Join-Path $img 'boot-510.img') /sdcard/boot-510.img 2>&1 | Out-Null
+                        & $adb -s $serial push (Join-Path $img 'vendor_boot-erofs.img') /sdcard/vendor_boot-erofs.img 2>&1 | Out-Null
+                        JLog '已推送 boot-510.img / vendor_boot-erofs.img 到 /sdcard'
+                        JLog '在手机上打开管理器 -> 安装 -> 选择并修补一个文件 -> 选 boot-510.img'
+                        JLog '修补完成后点界面上的 [刷入 Root 补丁]'
+                        JProg 9 100 '等待在手机上修补 boot ...'
+                    } else { JLog 'NOTE: 10 分钟内没等到开机完成，Root 准备跳过' }
+                }
+            }
+
         } catch {
             JLog ("ERROR: " + $_.Exception.Message)
             JProg 0 0 ('失败: ' + $_.Exception.Message)
+            try {
+                $errFile = Join-Path (Split-Path $logFile -Parent) 'error.log'
+                Add-Content $errFile ("[" + (Get-Date -Format 'yyyy-MM-dd HH:mm:ss') + "] " + $_.Exception.ToString()) -Encoding UTF8
+            } catch {}
         }
     }
 
-    $script:job = Start-Job -ScriptBlock $jobScript -ArgumentList $base, $serial, $wipe, $script:logFile, $script:progFile
+    $script:rootSel = $root
+    $script:job = Start-Job -ScriptBlock $jobScript -ArgumentList $base, $serial, $wipe, $root, $script:logFile, $script:progFile
     $script:logPos = 0
+})
+
+$BtnRootPatch.Add_Click({
+    if ($script:running) { return }
+    $serial = Detect-Device
+    if (-not $serial) { [System.Windows.MessageBox]::Show('请先连接手机（开机状态，需 USB 调试）'); return }
+    $ans = [System.Windows.MessageBox]::Show('将把手机上修补好的 boot 刷入（会自动进入 fastbootd 再重启）。继续?', '刷入 Root 补丁', [System.Windows.MessageBoxButton]::OKCancel, [System.Windows.MessageBoxImage]::Question)
+    if ($ans -ne [System.Windows.MessageBoxResult]::OK) { return }
+
+    Set-Content $script:logFile '' -Encoding UTF8
+    Set-Content $script:progFile '0|0|准备' -Encoding UTF8
+    $LogBox.Text = ''; $PBar.Value = 0; $PctText.Text = ''
+    $BtnFlash.IsEnabled = $false; $BtnRefresh.IsEnabled = $false; $BtnRootPatch.IsEnabled = $false
+    $script:running = $true; $script:logPos = 0
+    if ($BtnStop) { $BtnStop.IsEnabled = $true }
+    $win.Topmost = $true
+    [void][PowerUtil]::SetThreadExecutionState(0x80000001)
+
+    $jobScript2 = {
+        param($base, $serial, $logFile, $progFile)
+        function JLog($m) { Add-Content $logFile ("[" + (Get-Date -Format 'HH:mm:ss') + "] " + $m) -Encoding UTF8 }
+        function JProg($s, $p, $t) { Set-Content $progFile ("$s|$p|$t") -Encoding UTF8 }
+        $adb = Join-Path $base 'tools\adb.exe'
+        $fb = Join-Path $base 'tools\fastboot.exe'
+        $outDir = Join-Path $base 'tools\root'
+        if (-not (Test-Path $outDir)) { New-Item -ItemType Directory -Force -Path $outDir | Out-Null }
+        try {
+            JProg 1 10 '查找修补后的 boot'
+            $list = & $adb -s $serial shell "ls /sdcard/Download /sdcard 2>/dev/null" 2>&1
+            $cand = @($list | Where-Object { $_ -match 'patched.*\.img$' }) | Select-Object -Last 1
+            if (-not $cand) { JLog 'ERROR: 没找到修补后的 boot (patched*.img)，请先在管理器里完成修补'; JProg 0 0 '没找到修补后的 boot'; exit 1 }
+            $cand = ($cand -replace "`r", '').Trim()
+            JLog ('找到: ' + $cand)
+            $local = Join-Path $outDir 'patched_boot.img'
+            & $adb -s $serial pull $cand $local 2>&1 | ForEach-Object { JLog "$_" }
+            JProg 2 30 '切换 fastbootd'
+            & $adb -s $serial reboot fastboot 2>&1 | Out-Null
+            Start-Sleep -Seconds 12
+            $u = ''
+            for ($i = 0; $i -lt 30; $i++) { $u = (& $fb -s $serial getvar is-userspace 2>&1) -join ' '; if ($u -match 'is-userspace: yes') { break }; Start-Sleep -Seconds 3 }
+            if ($u -notmatch 'is-userspace: yes') { JLog 'ERROR: 进不了 fastbootd'; JProg 0 0 '进不了 fastbootd'; exit 1 }
+            JProg 3 50 '刷入修补后的 boot'
+            & $fb -s $serial flash boot $local 2>&1 | ForEach-Object { if ("$_" -match '\S') { JLog "$_" } }
+            JProg 4 80 '重启'
+            & $fb -s $serial set_active a 2>&1 | Out-Null
+            & $fb -s $serial reboot 2>&1 | Out-Null
+            JLog '=== Root 补丁已刷入，等待开机 ==='
+            JProg 5 100 '完成'
+        } catch {
+            JLog ('ERROR: ' + $_.Exception.Message)
+            JProg 0 0 ('失败: ' + $_.Exception.Message)
+            try { Add-Content (Join-Path (Split-Path $logFile -Parent) 'error.log') ("[" + (Get-Date -Format 'yyyy-MM-dd HH:mm:ss') + "] " + $_.Exception.ToString()) -Encoding UTF8 } catch {}
+        }
+    }
+    $script:job = Start-Job -ScriptBlock $jobScript2 -ArgumentList $base, $serial, $script:logFile, $script:progFile
+})
+
+
+$BtnStop.Add_Click({
+    if (-not $script:running) { return }
+    try { if ($script:job) { Stop-Job $script:job -ErrorAction SilentlyContinue; Remove-Job $script:job -Force -ErrorAction SilentlyContinue } } catch {}
+    $script:job = $null
+    $script:running = $false
+    $win.Topmost = $false
+    [void][PowerUtil]::SetThreadExecutionState(0x80000000)
+    $BtnFlash.IsEnabled = $true
+    $BtnRefresh.IsEnabled = $true
+    if ($BtnStop) { $BtnStop.IsEnabled = $false }
+    $StepText.Text = '已停止'
+    $LogBox.AppendText(('[{0}] {1}' -f (Get-Date -Format 'HH:mm:ss'), '已停止刷机') + "`r`n")
 })
 
 $timer = New-Object System.Windows.Threading.DispatcherTimer
@@ -318,6 +496,8 @@ $timer.Add_Tick({
             [void][PowerUtil]::SetThreadExecutionState(0x80000000)
             $BtnFlash.IsEnabled = $true
             $BtnRefresh.IsEnabled = $true
+            if ($BtnStop) { $BtnStop.IsEnabled = $false }
+            if ($script:rootSel -and $script:rootSel -ne 'none') { $BtnRootPatch.IsEnabled = $true }
             $PctText.Text = '100%'
             [void](Detect-Device)
         }
