@@ -261,8 +261,50 @@ Windows 侧脚本：`D:\Xiaomi11\mi11-work\scripts\`（`build_super_new.py`、`z
 
 ## 13. 仍未解决 / 待办
 
-- 相机 HAL `CSLAcquireDeviceHW` 崩溃（黑屏）。
+- ~~相机 HAL `CSLAcquireDeviceHW` 崩溃（黑屏）~~ → 已修复：清数据（见 README 相机修复一节）。
 - 性能 HAL 的 Java 侧 `PerformanceManager` 取不到服务。
 - 小布助手“定制应用”提示。
 - 指纹 / 人脸不可用。
 - UniXNU：缺作者本地 artifacts（reference kernel.macho）。
+
+---
+
+## 14. v1.7（2026-01-02）：刷机工具文件锁修复
+
+- 现象：刷机到 super 235/1008 时报「文件 flash_progress.txt 正由另一进程使用」→ 刷机中断。
+- 根因：`flash_ui.ps1` 界面定时器每 300ms 用 `Get-Content` 读进度/日志文件，后台 Job 同时用 `Set-Content`/`Add-Content` 写 → 文件锁冲突。
+- 修复：读改用 `FileShare.ReadWrite` 共享读（`ReadShared`）；后台 `JLog`/`JProg` 写入加 8 次重试（120ms）。
+- 同步：v1.6 release 资产 + 仓库 main（commit `ed6d265`）。
+
+## 15. 救砖经验（fastbootd 起不来时）
+
+- 现象：自定义 super 刷入后开不了机、fastbootd 也起不来（`getvar is-userspace` 一直 `no`）。
+- 有效路径（bootloader 直刷）：
+  `fastboot flash super cos17_super.img`（约 4 分钟）→ `flash boot`、`vendor_boot`、`dtbo`、
+  `vbmeta --disable-verity --disable-verification` → `erase misc` → `reboot`。
+- 实测这条路径能把 v1.6 救回来（fastbootd 不可用时的保底）。
+
+## 16. SELinux sepolicy 重建的教训（未成功）
+
+- 目的：修日志里的 avc 拒绝（system_app→perf HAL binder call、watchdog 读 binderfs 日志、system_app 找 OPPO hwservice）。
+- 做法：lpunpack 拆 v1.6 super → 挂 product → 在 `product_sepolicy.cil` 追加 3 条 allow → `mkfs.erofs` 重建 product → 重新 lpmake super。
+- 检查：`secilc -c 31/32/33` 编译都通过（~1.95MB）。
+- 结果：刷入后**开不了机**（重启回 fastboot）；已回退 v1.6。
+- 推测：policy 本身没问题，问题在 product 镜像重建环节（`cp -a` 从 erofs 挂载点复制可能丢 xattr/权限，或 mkfs.erofs 参数不一致）。
+- 改进方向：用 `dump.erofs` 对比新旧镜像的文件清单/xattr；或在原 product 挂载点做 overlay 后重建；或改 system_ext。
+- 另外：v1.6 是 **user build**，SELinux 策略在 build 时用 secilc 预编译（`/odm/etc/selinux/precompiled_sepolicy`），
+  改 `.cil` 是否生效要先确认运行时加载的是预编译还是现场编译。
+
+## 17. mars（小米11 Pro）盲包尝试（未完成）
+
+- 没有真机**不建议做盲包**：做出来大概率开不了机，没人调。
+- 做了的：LOS 23.2 mars（20261209）→ 提 vendor/odm/vendor_dlkm；从 v1.6 super 拆 system/system_ext/product；
+  patch boot（5.4.302→5.10.30-Usually🍥-g7ede2）、vendor_boot EROFS；lpmake 8.16GB super；改打包脚本。
+- 卡在：磁盘空间不足 + 无真机验证 → 暂停并删除。
+
+## 18. 磁盘空间管理
+
+- `lpmake` 稀疏 super 输出 8GB 需要约 **2× 空间**（峰值 ~16GB）。
+- D 盘满会导致 WSL vhdx 写失败（`Input/output error` / `E_UNEXPECTED`）、镜像复制损坏（mount 报 `Structure needs cleaning`）——
+  复制大文件后建议校验大小/哈希。
+- WSL 卡住时 `wsl --shutdown` 再开可恢复；vhdx 的 `diskpart compact` 对稀疏盘无效。

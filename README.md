@@ -160,3 +160,12 @@ v1.1 补上了上游 README 要求但 v1.0 遗漏的手动步骤：
 - 之前 Aperture 黑屏、camera HAL 在 `CSLAcquireDeviceHW`（`/dev/v4l-subdev10`，`CSLHwImageSensor`）处 SIGABRT 崩溃，
   根因是 **/data 里残留的旧相机配置/缓存**（升级后没清数据）。刷机后清一次数据（`erase userdata` + `erase metadata`）即可。
 - 实测：v1.6 (17.0.0.103) + 清数据 → 后摄/前摄/拍照 全部正常。
+
+## v1.7 更新（2026-01-02）
+
+- **刷机工具修复**：`flash_ui.ps1` 的进度/日志文件**读写锁冲突** —— 界面定时器每 300ms 读 `flash_progress.txt`（和 `flash_job.log`），
+  后台刷机任务同时写入，会报「文件正由另一进程使用」导致刷机中断（实测在刷 super 235/1008 时触发）。
+  已改为共享读取（`FileShare.ReadWrite`）+ 后台 `JLog`/`JProg` 写入 8 次重试。
+- **相机修复说明**：相机黑屏 / `CSLAcquireDeviceHW` 崩溃是 `/data` 残留旧配置所致 —— 刷机时勾选「清空数据」即可（见上一节）。
+- **包内容与 v1.6 相同**（ROM 未变，仅工具与文档更新）：下载 v1.6 release 的 5 个分卷，
+  再用本 v1.7 release 的 `flash_ui.ps1`、`README.txt` 覆盖即可。
