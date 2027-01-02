@@ -153,3 +153,10 @@ v1.1 补上了上游 README 要求但 v1.0 遗漏的手动步骤：
 发布：`v1.3` release —— `cos17_v1.3_flash.zip.part01..05`（合并后解压，双击 `一键刷机.bat`）。
 
 另见：[docs/MAKE-PACKAGE-NOTES.md](docs/MAKE-PACKAGE-NOTES.md) —— 做包/移植/发布经验总结
+
+## 相机修复（2026-01-02）
+
+- **相机现在可用**：后摄 / 前摄预览正常，Aperture 可拍照、可切换镜头；camera provider 不再崩溃重启。
+- 之前 Aperture 黑屏、camera HAL 在 `CSLAcquireDeviceHW`（`/dev/v4l-subdev10`，`CSLHwImageSensor`）处 SIGABRT 崩溃，
+  根因是 **/data 里残留的旧相机配置/缓存**（升级后没清数据）。刷机后清一次数据（`erase userdata` + `erase metadata`）即可。
+- 实测：v1.6 (17.0.0.103) + 清数据 → 后摄/前摄/拍照 全部正常。

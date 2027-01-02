@@ -137,6 +137,9 @@ fastboot reboot
 - **仍未解决**：camera provider 在 `CSLAcquireDeviceHW`（`/dev/v4l-subdev10`，`CSLHwImageSensor`）
   处 SIGABRT → 取景黑屏；节点存在、权限组对、无 avc 拒绝 → 属 vendor CamX/CHI 深层问题。
   (OPPO 相机已确认无解，需要 OPPO 相机 HAL。)
+- **2026-01-02 已修好**：这个问题实际是 **/data 里残留的旧相机配置/缓存** 造成的（升级后没清数据）。
+  刷机后 `erase userdata` + `erase metadata` 清一次数据，Aperture 前后摄预览/拍照即正常。
+  （排错经历：节点存在、权限组对、无 avc 拒绝 → 不是 SELinux/HAL 问题；清数据后恢复。）
 
 ---
 
