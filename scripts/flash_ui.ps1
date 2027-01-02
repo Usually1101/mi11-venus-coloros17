@@ -240,8 +240,18 @@ $BtnFlash.Add_Click({
 
     $jobScript = {
         param($base, $serial, $wipe, $root, $logFile, $progFile)
-        function JLog($m) { Add-Content $logFile ("[" + (Get-Date -Format 'HH:mm:ss') + "] " + $m) -Encoding UTF8 }
-        function JProg($step, $pct, $text) { Set-Content $progFile ("$step|$pct|$text") -Encoding UTF8 }
+        function JLog($m) {
+            $s = ("[" + (Get-Date -Format 'HH:mm:ss') + "] " + $m)
+            for ($i = 0; $i -lt 8; $i++) {
+                try { Add-Content $logFile $s -Encoding UTF8; return } catch { Start-Sleep -Milliseconds 120 }
+            }
+        }
+        function JProg($step, $pct, $text) {
+            $s = ("$step|$pct|$text")
+            for ($i = 0; $i -lt 8; $i++) {
+                try { Set-Content $progFile $s -Encoding UTF8; return } catch { Start-Sleep -Milliseconds 120 }
+            }
+        }
         $fb = Join-Path $base 'tools\fastboot.exe'
         if (-not (Test-Path $fb)) { $fb = Join-Path $base 'fastboot.exe' }
         if (-not (Test-Path $fb)) { $fb = 'fastboot' }
@@ -414,8 +424,18 @@ $BtnRootPatch.Add_Click({
 
     $jobScript2 = {
         param($base, $serial, $logFile, $progFile)
-        function JLog($m) { Add-Content $logFile ("[" + (Get-Date -Format 'HH:mm:ss') + "] " + $m) -Encoding UTF8 }
-        function JProg($s, $p, $t) { Set-Content $progFile ("$s|$p|$t") -Encoding UTF8 }
+        function JLog($m) {
+            $s = ("[" + (Get-Date -Format 'HH:mm:ss') + "] " + $m)
+            for ($i = 0; $i -lt 8; $i++) {
+                try { Add-Content $logFile $s -Encoding UTF8; return } catch { Start-Sleep -Milliseconds 120 }
+            }
+        }
+        function JProg($s, $p, $t) {
+            $s2 = ("$s|$p|$t")
+            for ($i = 0; $i -lt 8; $i++) {
+                try { Set-Content $progFile $s2 -Encoding UTF8; return } catch { Start-Sleep -Milliseconds 120 }
+            }
+        }
         $adb = Join-Path $base 'tools\adb.exe'
         $fb = Join-Path $base 'tools\fastboot.exe'
         $outDir = Join-Path $base 'tools\root'
@@ -472,13 +492,23 @@ $BtnLogs.Add_Click({
     Start-Process explorer.exe $d
 })
 
+function ReadShared([string]$path) {
+    try {
+        $fs = [System.IO.File]::Open($path, [System.IO.FileMode]::Open, [System.IO.FileAccess]::Read, [System.IO.FileShare]::ReadWrite)
+        try {
+            $sr = New-Object System.IO.StreamReader($fs, [System.Text.Encoding]::UTF8)
+            return $sr.ReadToEnd()
+        } finally { $fs.Dispose() }
+    } catch { return $null }
+}
+
 $timer = New-Object System.Windows.Threading.DispatcherTimer
 $timer.Interval = [TimeSpan]::FromMilliseconds(300)
 $timer.Add_Tick({
     if ($script:running) {
         # progress
         try {
-            $p = (Get-Content $script:progFile -ErrorAction SilentlyContinue | Select-Object -First 1)
+            $p = ((ReadShared $script:progFile) -split "`r?`n" | Select-Object -First 1)
             if ($p) {
                 $a = $p -split '\|', 3
                 if ($a.Count -ge 3) {
@@ -490,7 +520,7 @@ $timer.Add_Tick({
         } catch {}
         # job log lines
         try {
-            $lines = Get-Content $script:logFile -ErrorAction SilentlyContinue
+            $lines = ((ReadShared $script:logFile) -split "`r?`n")
             if ($lines) {
                 for ($i = $script:logPos; $i -lt $lines.Count; $i++) { $LogBox.AppendText($lines[$i] + "`r`n") }
                 if ($lines.Count -ne $script:logPos) { $LogBox.ScrollToEnd() }
@@ -510,7 +540,7 @@ $timer.Add_Tick({
             [void](Detect-Device)
             # failure prompt: open logs
             try {
-                $pv = Get-Content $script:progFile -ErrorAction SilentlyContinue | Select-Object -First 1
+                $pv = ((ReadShared $script:progFile) -split "`r?`n" | Select-Object -First 1)
                 if ($pv) {
                     $pa = $pv -split '\|', 3
                     if ($pa.Count -ge 3 -and $pa[2] -match '失败') {
